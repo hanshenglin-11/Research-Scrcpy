@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADB 投屏控制台</title>
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+    body { padding: 18px; background: #f4f5f7; color: #1f2329; }
+    .card { background: #fff; border: 1px solid #e3e6ec; border-radius: 10px; padding: 16px; max-width: 820px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .row:last-child { margin-bottom: 0; }
+    .label { font-size: 14px; color: #5a6270; min-width: 56px; }
+    button { padding: 8px 16px; font-size: 15px; border: none; background: #3478f6; color: #fff; border-radius: 6px; cursor: pointer; }
+    button:hover { background: #2564d8; }
+    button.ghost { background: #fff; color: #3478f6; border: 1px solid #b9cdfa; }
+    button.ghost:hover { background: #eef4ff; }
+    button.danger { background: #e5484d; }
+    button.danger:hover { background: #cc3b3f; }
+    button.small { padding: 6px 12px; font-size: 14px; }
+    select { padding: 7px 10px; font-size: 15px; border: 1px solid #ccd2dd; border-radius: 6px; background: #fff; min-width: 150px; }
+    .status { display: flex; gap: 8px; align-items: center; font-size: 14px; color: #5a6270; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #b8bfcc; }
+    .dot.on { background: #22c55e; }
+    .dot.err { background: #e5484d; }
+    .msg { font-size: 13px; color: #5a6270; line-height: 1.7; word-break: break-all; margin-top: 4px; }
+    .msg.err { color: #e5484d; }
+    .panel { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e3e6ec; }
+    .panel-title { font-size: 14px; font-weight: 600; color: #1f2329; margin-bottom: 10px; }
+    .info { font-size: 13px; color: #5a6270; line-height: 1.8; background: #f8f9fb; border: 1px solid #eceef3; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+    .info b { color: #1f2329; font-weight: 600; }
+    .hint { font-size: 13px; color: #8a919f; line-height: 1.8; margin-top: 12px; border-top: 1px dashed #e3e6ec; padding-top: 10px; }
+    .pill { display: inline-block; font-size: 12px; color: #3478f6; background: #eef4ff; border-radius: 4px; padding: 2px 6px; }
+</style>
+</head>
+<body>
+<div class="card">
+    <div class="row">
+        <button class="ghost" onclick="refreshDevice()">刷新设备</button>
+        <select id="deviceSel" onchange="onDeviceChange()"></select>
+        <span class="status"><span class="dot" id="dot"></span><span id="stateText">未运行</span></span>
+    </div>
+
+    <div class="info" id="devInfo">选择设备后会读取它的分辨率、dpi、刷新率，并给出推荐画质。</div>
+
+    <div class="row">
+        <button onclick="startPlay()">开始投屏</button>
+        <button class="danger" onclick="stopPlay()">停止</button>
+        <button class="ghost" onclick="autoTune()">按设备性能自动设置</button>
+        <button class="ghost small" onclick="togglePanel()" id="panelBtn">展开设置</button>
+    </div>
+
+    <div class="msg" id="msg"></div>
+
+    <div class="panel" id="panel" style="display:none">
+        <div class="panel-title">画面设置（改完点“应用并重启”）</div>
+        <div class="row">
+            <span class="label">分辨率</span>
+            <select id="sizeSel">
+                <option value="0">原生（最清晰）</option>
+                <option value="1440">1440 上限</option>
+                <option value="1080">1080 上限</option>
+                <option value="720">720 上限</option>
+                <option value="540">540 上限（省带宽）</option>
+                <option value="360">360 上限（最低延迟）</option>
+            </select>
+            <span class="label">码率</span>
+            <select id="rateSel">
+                <option value="14M">14M</option>
+                <option value="12M">12M</option>
+                <option value="10M">10M</option>
+                <option value="8M">8M</option>
+                <option value="5M">5M</option>
+                <option value="3M">3M</option>
+                <option value="1.5M">1.5M</option>
+            </select>
+            <span class="label">帧率</span>
+            <select id="fpsSel">
+                <option value="60">60</option>
+                <option value="30">30</option>
+                <option value="24">24</option>
+            </select>
+        </div>
+        <div class="row">
+            <span class="label">窗口宽</span>
+            <select id="winSel">
+                <option value="260">260（迷你）</option>
+                <option value="360">360（小）</option>
+                <option value="480">480（中）</option>
+                <option value="640">640（大）</option>
+                <option value="900">900（特大）</option>
+            </select>
+            <span class="label">键盘</span>
+            <select id="kbSel">
+                <option value="uhid">物理键盘（可打中文）</option>
+                <option value="sdk">系统注入（只英文数字）</option>
+                <option value="disabled">关闭键盘</option>
+            </select>
+            <span class="label">窗口高</span>
+            <span id="winHText" class="msg" style="margin:0">由 scrcpy 按手机比例自动算，不会超屏</span>
+            <button onclick="applySettings()">应用并重启</button>
+            <button class="ghost small" onclick="resetSettings()">恢复默认</button>
+        </div>
+        <div class="msg" id="cfgText"></div>
+    </div>
+
+    <div class="hint">
+        点开始后会弹出独立的 scrcpy 小窗，鼠标左键=点击、拖动=滑动、滚轮=滚动，直接操控手机。
+        Alt+B 返回，Alt+H 主页，Alt+P 电源键。窗口右下角可以拖动放大。<br>
+        <b>键盘怎么用</b>：先点一下投屏窗口（标题栏也行）让它变成当前窗口，再把<b>电脑输入法切到英文</b>（按一下 Shift 或 Win+空格），
+        然后直接敲键盘。字母会作为物理按键发到手机，由<b>手机自己的输入法</b>出拼音候选、选字，跟真机外接键盘一样。
+        如果电脑还开着中文输入法，字母会被它吃掉，手机一个都收不到（数字不受影响）。
+        Alt+K 可以打开手机里的“物理键盘布局”设置。
+    </div>
+</div>
+
+<script>
+    const API = "/api";
+    const KEY = "adbweb.settings.v1";
+    const DEFAULTS = { size: 0, rate: "8M", fps: 60, win: 360, kb: "uhid" };
+    let deviceInfo = null;
+
+    const $ = id => document.getElementById(id);
+
+    function setState(on, text, err) {
+        const dot = $("dot");
+        dot.className = "dot" + (on ? " on" : (err ? " err" : ""));
+        $("stateText").textContent = text;
+    }
+    function setMsg(text, isErr) {
+        $("msg").textContent = text || "";
+        $("msg").className = "msg" + (isErr ? " err" : "");
+    }
+    function togglePanel() {
+        const p = $("panel");
+        const show = p.style.display === "none";
+        p.style.display = show ? "block" : "none";
+        $("panelBtn").textContent = show ? "收起设置" : "展开设置";
+    }
+
+    function loadSettings() {
+        let s = DEFAULTS;
+        try {
+            const raw = localStorage.getItem(KEY);
+            if (raw) s = Object.assign({}, DEFAULTS, JSON.parse(raw));
+        } catch (e) {}
+        $("sizeSel").value = String(s.size);
+        $("rateSel").value = s.rate;
+        $("fpsSel").value = String(s.fps);
+        $("winSel").value = String(s.win);
+        $("kbSel").value = s.kb || "uhid";
+        updateCfgText();
+    }
+    function currentSettings() {
+        return {
+            size: parseInt($("sizeSel").value, 10),
+            rate: $("rateSel").value,
+            fps: parseInt($("fpsSel").value, 10),
+            win: parseInt($("winSel").value, 10),
+            kb: $("kbSel").value
+        };
+    }
+    function saveSettings(s) {
+        try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+        updateCfgText();
+    }
+    function winHeight(winW) {
+        if (deviceInfo && deviceInfo.width > 0) {
+            const ratio = deviceInfo.height / deviceInfo.width;
+            return Math.round(winW * ratio);
+        }
+        return Math.round(winW * 2340 / 1080);
+    }
+    function updateCfgText() {
+        const s = currentSettings();
+        const h = winHeight(s.win);
+        $("winHText").textContent = "按比例约 " + h + "（实际由 scrcpy 自动）";
+        $("cfgText").textContent = "当前参数：" + (s.size === 0 ? "原生分辨率" : s.size + "p 上限") +
+            " / " + s.rate + " / " + s.fps + "fps / 窗口宽 " + s.win + "（高约 " + h + "）" +
+            " / 键盘 " + (s.kb === "uhid" ? "物理键盘" : (s.kb === "sdk" ? "系统注入" : "关闭"));
+    }
+
+    async function refreshDevice() {
+        setMsg("正在读取设备…");
+        try {
+            const resp = await fetch(API + "/devices");
+            const data = await resp.json();
+            const sel = $("deviceSel");
+            sel.innerHTML = "";
+            if (!data || data.length === 0) {
+                const o = document.createElement("option");
+                o.value = ""; o.textContent = "未检测到设备";
+                sel.appendChild(o);
+                $("devInfo").textContent = "adb 没读到设备：检查数据线、USB 调试授权。";
+                setMsg("");
+                return;
+            }
+            data.forEach(d => {
+                const o = document.createElement("option");
+                o.value = d.serial;
+                o.textContent = d.serial + (d.state === "device" ? "" : "  [" + d.state + "]");
+                sel.appendChild(o);
+            });
+            setMsg("已读取 " + data.length + " 台设备");
+            await onDeviceChange();
+        } catch (err) {
+            setMsg("读取设备失败：" + err, true);
+        }
+    }
+
+    async function onDeviceChange() {
+        const dev = $("deviceSel").value;
+        if (!dev) return;
+        try {
+            const resp = await fetch(API + "/deviceinfo?device=" + encodeURIComponent(dev));
+            deviceInfo = await resp.json();
+        } catch (e) {
+            deviceInfo = null;
+        }
+        if (!deviceInfo || !deviceInfo.ok) {
+            $("devInfo").textContent = "读取手机参数失败，可以直接开始投屏。";
+            updateCfgText();
+            return;
+        }
+        const s = deviceInfo.suggest || {};
+        $("devInfo").innerHTML =
+            "设备 <b>" + (deviceInfo.model || "未知型号") + "</b> / Android " + deviceInfo.sdk +
+            " / 分辨率 <b>" + deviceInfo.width + "×" + deviceInfo.height + "</b>（原生 " + deviceInfo.nativeWidth + "×" + deviceInfo.nativeHeight + "）" +
+            " / dpi " + deviceInfo.density +
+            "<br>推荐：<b>" + (s.size === 0 ? "原生分辨率" : s.size + "p") + "</b> / <b>" + s.bitRate + "</b> / <b>" + s.fps + "fps</b> / 窗口 <b>" + s.windowWidth + "×" + s.windowHeight + "</b>";
+        updateCfgText();
+    }
+
+    function autoTune() {
+        if (!deviceInfo || !deviceInfo.ok) {
+            setMsg("先刷新设备，读不到参数就没法自动设置", true);
+            return;
+        }
+        const s = deviceInfo.suggest;
+        $("sizeSel").value = String(s.size);
+        $("rateSel").value = s.bitRate;
+        $("fpsSel").value = String(s.fps);
+        $("winSel").value = String(s.windowWidth);
+        saveSettings(currentSettings());
+        setMsg("已按设备性能设置：原生 " + s.bitRate + " / " + s.fps + "fps，点开始投屏生效");
+        if ($("panel").style.display === "none") togglePanel();
+    }
+
+    function resetSettings() {
+        saveSettings(Object.assign({}, DEFAULTS));
+        $("sizeSel").value = "0";
+        $("rateSel").value = DEFAULTS.rate;
+        $("fpsSel").value = String(DEFAULTS.fps);
+        $("winSel").value = String(DEFAULTS.win);
+        $("kbSel").value = DEFAULTS.kb;
+        setMsg("已恢复默认设置");
+    }
+
+    async function startPlay() {
+        const dev = $("deviceSel").value;
+        if (!dev) { setMsg("请先刷新并选择设备", true); return; }
+        const s = currentSettings();
+        saveSettings(s);
+
+        const qs = "device=" + encodeURIComponent(dev) +
+            "&size=" + s.size + "&width=" + s.win +
+            "&bitrate=" + encodeURIComponent(s.rate) + "&fps=" + s.fps +
+            "&keyboard=" + s.kb;
+        setMsg("正在启动 scrcpy…");
+        try {
+            const resp = await fetch(API + "/start?" + qs);
+            const r = await resp.json();
+            if (!r.ok) {
+                setMsg(r.msg || "启动失败", true);
+                setState(false, "未运行", true);
+                return;
+            }
+            setState(true, "投屏中 pid=" + r.pid);
+            setMsg("已启动：" + (r.size === "native" ? "原生分辨率" : r.size + "p") + " / " + r.bitRate + " / " + r.fps + "fps / " + r.window);
+        } catch (err) {
+            setMsg("启动失败：" + err, true);
+        }
+    }
+
+    async function applySettings() {
+        saveSettings(currentSettings());
+        const dev = $("deviceSel").value;
+        if (!dev) { setMsg("设置已保存，选好设备后再开始", true); return; }
+        await startPlay();
+    }
+
+    async function stopPlay() {
+        try {
+            await fetch(API + "/stop");
+            setState(false, "未运行");
+            setMsg("已停止");
+        } catch (err) {
+            setMsg("停止失败：" + err, true);
+        }
+    }
+
+    async function poll() {
+        try {
+            const resp = await fetch(API + "/status");
+            const r = await resp.json();
+            if (r.running) {
+                setState(true, "投屏中 pid=" + r.pid);
+            } else if ($("dot").className.indexOf("on") >= 0) {
+                setState(false, "已结束");
+            }
+        } catch (e) {
+            setState(false, "服务连接异常", true);
+        }
+    }
+
+    $("winSel").addEventListener("change", () => { const s = currentSettings(); saveSettings(s); });
+    $("kbSel").addEventListener("change", () => { const s = currentSettings(); saveSettings(s); });
+    $("sizeSel").addEventListener("change", () => updateCfgText());
+    $("rateSel").addEventListener("change", () => updateCfgText());
+    $("fpsSel").addEventListener("change", () => updateCfgText());
+
+    loadSettings();
+    refreshDevice();
+    setInterval(poll, 3000);
+</script>
+</body>
+</html>

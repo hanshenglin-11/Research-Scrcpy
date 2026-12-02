@@ -221,3 +221,32 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+!/.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+*~
+
+# Runtime logs
+logs/
+*.log
+*.log.*
+app-out.log
+app-err.log
+nohup.out
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
