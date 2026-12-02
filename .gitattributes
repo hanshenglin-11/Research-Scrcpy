@@ -7,8 +7,8 @@ adb/** linguist-detectable=false
 *.bat linguist-detectable=false
 *.vbs linguist-detectable=false
 
-# 网页控制台是 Java 工程的一部分，index.html 里内联的 CSS/JS 会把 HTML 字节数虚高
-java-spring-server/src/main/resources/static/index.html linguist-detectable=false
+# 网页控制台已拆成 index.html + css/style.css + js/app.js，按真实语言分别统计，
+# 不再把整页当成 HTML 算。
 
 # 文档不计入语言
 docs/** linguist-documentation
