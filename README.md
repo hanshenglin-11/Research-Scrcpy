@@ -26,5 +26,35 @@ ADB 手机画面投屏电脑实验项目
 如果你也喜欢 ADB、安卓相关技术、投屏开发，欢迎一起交流想法。
 发现 bug 或者有新的思路，都可以提交 issue 讨论。
 
+## 仓库结构
+
+```
+Research-Scrcpy
+├─ java-spring-server/     主程序：Spring Boot + scrcpy，网页控制台在 resources/static/index.html
+├─ python-adb-service/     Python + Flask 版（adb screencap 抓帧，HTTP 推 MJPEG），早期方案，留作参考
+├─ adb/                    现成工具链：adb.exe、AdbWinApi.dll、AdbWinUsbApi.dll、scrcpy/
+├─ docs/使用说明.md         这套投屏的实际使用记录（架构、接口、参数、键盘、排错）
+├─ 一键启动.bat             双击启动服务并自动打开网页
+└─ 停止投屏.bat             停掉 8080 端口上的服务和所有 scrcpy 窗口
+```
+
+## 两套实现
+
+- **Java 版（当前主线）**：Spring Boot 直接拉起 scrcpy 子进程出画面，延迟低，鼠标键盘都能用。
+- **Python 版（早期）**：Flask + `adb shell screencap` 抓帧，靠 HTTP 推 MJPEG 流。帧率低、画面容易糊，
+  但代码只有几十行，适合拿来理解「怎么把手机画面搬到浏览器」这件事。
+  启动方式：`pip install -r python-adb-service/requirements.txt`，然后 `python python-adb-service/app.py`，
+  访问 <http://127.0.0.1:5000/devices>。
+
+## 关于 adb/ 目录
+
+里面是 adb 与 scrcpy 的官方发行文件，不算本项目代码，版权归 Google / Genymobile 等原作者，
+只是为了克隆下来能直接跑才一并放进来。
+
+路径说明：Java 里 adb / scrcpy 的路径写在 `DeviceController.DEFAULT_ADB` 和
+`ScrcpyController.DEFAULT_SCRCPY` 两个常量里（当前指向 `D:\投屏\adb\...`）。
+换电脑时改这两行，或在 `application.properties` 里用 `adb.path=` / `scrcpy.path=` 覆盖
+（中文路径写进 properties 可能乱码，更推荐直接改常量）。
+
 ## 开源协议
 MIT License
