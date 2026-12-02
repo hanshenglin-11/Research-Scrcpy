@@ -1,0 +1,22 @@
+# --- 语言统计声明 ---
+# 第三方工具链（adb / scrcpy 官方发行文件）不算本项目代码，也不计入语言统计
+adb/** linguist-vendored
+adb/** linguist-detectable=false
+
+# 启动脚本只是壳子，不参与语言统计
+*.bat linguist-detectable=false
+*.vbs linguist-detectable=false
+
+# 网页控制台是 Java 工程的一部分，index.html 里内联的 CSS/JS 会把 HTML 字节数虚高
+java-spring-server/src/main/resources/static/index.html linguist-detectable=false
+
+# 文档不计入语言
+docs/** linguist-documentation
+README.md linguist-documentation
+
+# 明确标注两套实现的归属，避免识别偏差
+java-spring-server/src/main/java/** linguist-language=Java
+python-adb-service/** linguist-language=Python
+
+# 二进制文件走二进制处理
+adb/** binary
